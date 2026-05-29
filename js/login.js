@@ -1,20 +1,20 @@
 /* ============================================================
-   WARUNG PALU — login.js
+   WARUNG PALU — login.js  (versi API)
    ============================================================ */
 
 'use strict';
 
-// Redirect if already logged in
-(function () {
-  const s = Session.get();
-  if (s && s.role === 'customer') { window.location.href = 'menu.html'; return; }
-  if (s && s.role === 'cashier')  { window.location.href = 'dashboard.html'; return; }
+// Redirect jika sudah login
+(async function () {
+  const s = await Session.get();
+  if (s?.role === 'customer') { window.location.href = 'menu.html'; return; }
+  if (s?.role === 'cashier')  { window.location.href = 'dashboard.html'; return; }
 })();
 
-function loginCustomer() {
+async function loginCustomer() {
   const tableInput = document.getElementById('tableNumber');
   const nameInput  = document.getElementById('customerName');
-  const table = parseInt(tableInput.value, 10);
+  const table      = parseInt(tableInput.value, 10);
 
   if (!table || table < 1 || table > 50) {
     showToast('Masukkan nomor meja yang valid (1–50)', 'error');
@@ -24,38 +24,45 @@ function loginCustomer() {
     return;
   }
 
-  Session.set({
-    role: 'customer',
-    meja: table,
-    name: nameInput.value.trim() || 'Tamu',
-    loginAt: Date.now()
-  });
-
-  showToast(`Selamat datang! Meja ${table}`, 'success');
-  setTimeout(() => { window.location.href = 'menu.html'; }, 600);
+  try {
+    const res = await ApiClient.post('/auth/login-customer', {
+      meja: table,
+      nama: nameInput.value.trim() || 'Tamu',
+    });
+    await Session.set(res.session);
+    showToast(res.message, 'success');
+    setTimeout(() => { window.location.href = 'menu.html'; }, 600);
+  } catch (err) {
+    showToast(err.message || 'Login gagal', 'error');
+  }
 }
 
-function loginCashier() {
-  const user = document.getElementById('cashierUser').value.trim();
-  const pass = document.getElementById('cashierPass').value;
+async function loginCashier() {
+  const user     = document.getElementById('cashierUser').value.trim();
+  const pass     = document.getElementById('cashierPass').value;
+  const passInput = document.getElementById('cashierPass');
 
-  // Demo credentials
-  if (user === 'admin' && pass === 'admin123') {
-    Session.set({ role: 'cashier', username: user, loginAt: Date.now() });
-    showToast('Login berhasil! Selamat bekerja 👋', 'success');
+  if (!user || !pass) {
+    showToast('Username dan password wajib diisi', 'error');
+    return;
+  }
+
+  try {
+    const res = await ApiClient.post('/auth/login-kasir', { username: user, password: pass });
+    await Session.set(res.session);
+    showToast(res.message, 'success');
     setTimeout(() => { window.location.href = 'dashboard.html'; }, 600);
-  } else {
-    showToast('Username atau password salah', 'error');
-    const passInput = document.getElementById('cashierPass');
+  } catch (err) {
+    showToast(err.message || 'Username atau password salah', 'error');
     passInput.style.borderColor = 'var(--clr-primary)';
     setTimeout(() => { passInput.style.borderColor = ''; }, 1500);
   }
 }
 
-// Allow Enter key
+// Izinkan Enter key
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter') return;
-  const active = document.activeElement;
-  if (['tableNumber', 'customerName'].includes(active.id)) loginCustomer();
-  if (['cashierUser', 'cashierPass'].includes(active.id))  loginCashier();
+  const id = document.activeElement?.id;
+  if (['tableNumber', 'customerName'].includes(id)) loginCustomer();
+  if (['cashierUser', 'cashierPass'].includes(id))  loginCashier();
 });

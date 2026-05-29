@@ -1,21 +1,22 @@
 /* ============================================================
-   WARUNG PALU — menu.js
-   OOP: MenuPage mengorkestrasikan semua komponen halaman menu
+   WARUNG PALU — menu.js  (versi API)
+   Perubahan dari versi localStorage:
+   - Semua data menu & order diambil dari API (async)
+   - checkout() mengirim pesanan ke server
    ============================================================ */
 
 'use strict';
 
-// Auth guard
-(function () {
-  if (!Session.isCustomer()) { window.location.href = 'index.html'; }
+// Auth guard (async)
+(async function () {
+  if (!(await Session.isCustomer())) { window.location.href = 'index.html'; }
 })();
 
 // ============================================================
-// INHERITANCE — CartSidebar mewarisi UIComponent
+// CartSidebar — tidak berubah secara signifikan
 // ============================================================
 class CartSidebar extends UIComponent {
-  #cart;
-  #badgeComponent;
+  #cart; #badgeComponent;
 
   constructor(cart) {
     super('cartSidebar');
@@ -23,13 +24,11 @@ class CartSidebar extends UIComponent {
     this.#badgeComponent = new CartBadgeComponent();
   }
 
-  // Override abstract method render()
   render() {
     const items     = this.#cart.getItems();
     const container = document.getElementById('cartItems');
     const footer    = document.getElementById('cartFooter');
 
-    // Update badge
     this.#badgeComponent.render(this.#cart.getTotalQty());
     document.getElementById('cartTotal').textContent = Formatter.rupiah(this.#cart.getTotalPrice());
 
@@ -43,8 +42,8 @@ class CartSidebar extends UIComponent {
     container.innerHTML = items.map(item => `
       <div class="cart-item">
         <div class="cart-item-info">
-          <div class="cart-item-name">${item.name}</div>
-          <div class="cart-item-price">${Formatter.rupiah(item.price * item.qty)}</div>
+          <div class="cart-item-name">${item.nama}</div>
+          <div class="cart-item-price">${Formatter.rupiah(item.harga * item.qty)}</div>
         </div>
         <div class="cart-item-qty">
           <button data-id="${item.id}" data-action="minus">−</button>
@@ -54,7 +53,6 @@ class CartSidebar extends UIComponent {
       </div>
     `).join('');
 
-    // Delegasi event — satu listener untuk semua tombol qty
     container.querySelectorAll('[data-action]').forEach(btn => {
       btn.addEventListener('click', () => {
         const delta = btn.dataset.action === 'plus' ? 1 : -1;
@@ -80,34 +78,26 @@ class CartSidebar extends UIComponent {
 }
 
 // ============================================================
-// INHERITANCE — ItemModal mewarisi UIComponent
+// ItemModal
 // ============================================================
 class ItemModal extends UIComponent {
-  #qty = 1;
-  #currentItem = null;
-  #onAdd;
+  #qty = 1; #currentItem = null; #onAdd;
 
-  constructor(onAdd) {
-    super('itemModal');
-    this.#onAdd = onAdd;
-  }
+  constructor(onAdd) { super('itemModal'); this.#onAdd = onAdd; }
 
-  // Override abstract method render()
   render(item) {
     this.#currentItem = item;
     this.#qty = 1;
 
     const img = document.getElementById('modalImg');
-    img.src = item.image || '';
-
-    // Sembunyikan placeholder saat gambar berhasil load
+    img.src = item.gambar_path || '';
     const placeholder = document.getElementById('modalImgPlaceholder');
     img.onload  = () => { if (placeholder) placeholder.style.display = 'none'; };
     img.onerror = () => { img.style.display = 'none'; };
 
-    document.getElementById('modalName').textContent  = item.name;
-    document.getElementById('modalDesc').textContent  = item.desc;
-    document.getElementById('modalPrice').textContent = Formatter.rupiah(item.price);
+    document.getElementById('modalName').textContent  = item.nama;
+    document.getElementById('modalDesc').textContent  = item.deskripsi || '';
+    document.getElementById('modalPrice').textContent = Formatter.rupiah(item.harga);
     document.getElementById('modalQty').textContent   = this.#qty;
 
     this.el.classList.add('open');
@@ -135,7 +125,7 @@ class ItemModal extends UIComponent {
 }
 
 // ============================================================
-// INHERITANCE — MenuGridComponent mewarisi UIComponent
+// MenuGridComponent
 // ============================================================
 class MenuGridComponent extends UIComponent {
   #onCardClick;
@@ -145,16 +135,13 @@ class MenuGridComponent extends UIComponent {
     this.#onCardClick = onCardClick;
   }
 
-  // Override abstract method render()
   render(items) {
     if (!this.el) return;
     this.el.innerHTML = '';
-
     if (!items.length) {
       this.setHTML('<div class="empty-state"><p>Tidak ada item</p></div>');
       return;
     }
-
     items.forEach((item, i) => {
       const card = MenuCardRenderer.create(item, i, this.#onCardClick);
       this.el.appendChild(card);
@@ -163,14 +150,11 @@ class MenuGridComponent extends UIComponent {
 }
 
 // ============================================================
-// INHERITANCE — OrderStatusComponent mewarisi UIComponent
+// OrderStatusComponent
 // ============================================================
 class OrderStatusComponent extends UIComponent {
-  constructor() {
-    super('orderStatusList');
-  }
+  constructor() { super('orderStatusList'); }
 
-  // Override abstract method render()
   render(orders) {
     if (!orders.length) {
       this.setHTML('<div class="empty-state"><p>Belum ada pesanan</p></div>');
@@ -184,12 +168,12 @@ class OrderStatusComponent extends UIComponent {
           ${StatusBadge.render(order.status)}
         </div>
         <div class="order-items">
-          ${order.items.map(i => `${i.name} ×${i.qty}`).join('<br>')}
+          ${order.items.map(i => `${i.nama} ×${i.qty}`).join('<br>')}
         </div>
-        ${order.note ? `<div style="font-size:.82rem;color:var(--clr-muted);font-style:italic;margin-bottom:.5rem;">${order.note}</div>` : ''}
-        <div class="order-total">${Formatter.rupiah(order.total)}</div>
+        ${order.catatan ? `<div style="font-size:.82rem;color:var(--clr-muted);font-style:italic;margin-bottom:.5rem;">${order.catatan}</div>` : ''}
+        <div class="order-total">${Formatter.rupiah(order.total_harga)}</div>
         <div style="font-size:.75rem;color:var(--clr-muted);margin-top:.3rem;">
-          Dipesan: ${Formatter.time(order.createdAt)}
+          Dipesan: ${Formatter.time(order.dibuat_at)}
         </div>
       </div>
     `).join(''));
@@ -197,89 +181,77 @@ class OrderStatusComponent extends UIComponent {
 }
 
 // ============================================================
-// ENCAPSULATION — MenuPage
-// Mengorkestrasikan seluruh halaman menu sebagai satu unit
+// MenuPage
 // ============================================================
 class MenuPage {
-  #cart;
-  #cartSidebar;
-  #itemModal;
-  #grids = {};
-  #orderStatus;
-  #session;
+  #cart; #cartSidebar; #itemModal; #grids = {}; #orderStatus; #session;
 
   constructor() {
-    this.#session = Session.get();
-    this.#cart    = new CartManager();
-
-    // Inisialisasi komponen dengan dependency injection
+    this.#cart        = new CartManager();
     this.#cartSidebar = new CartSidebar(this.#cart);
     this.#itemModal   = new ItemModal(this.#handleAddToCart.bind(this));
     this.#orderStatus = new OrderStatusComponent();
-
     this.#grids = {
       makanan:      new MenuGridComponent('gridMakanan',      this.#handleCardClick.bind(this)),
       minuman:      new MenuGridComponent('gridMinuman',      this.#handleCardClick.bind(this)),
-      pencuciMulut: new MenuGridComponent('gridPencuciMulut', this.#handleCardClick.bind(this))
+      pencuciMulut: new MenuGridComponent('gridPencuciMulut', this.#handleCardClick.bind(this)),
     };
   }
 
-  init() {
-    const mejaNum = this.#session.meja;
-    document.getElementById('navMeja').textContent    = `Meja #${mejaNum}`;
-    document.getElementById('cartMejaNum').textContent = mejaNum;
+  async init() {
+    this.#session = await Session.get();
+    const mejaNum = this.#session?.meja;
+
+    document.getElementById('navMeja').textContent       = `Meja #${mejaNum}`;
+    document.getElementById('cartMejaNum').textContent   = mejaNum;
     document.getElementById('statusMejaNum').textContent = mejaNum;
 
-    this.#renderMenus();
+    await this.#renderMenus();
     this.#cartSidebar.render();
 
-    // Auto-refresh status setiap 15 detik
-    setInterval(() => {
+    setInterval(async () => {
       const statusSection = document.getElementById('sectionStatus');
-      if (statusSection?.classList.contains('active')) this.#refreshOrderStatus();
+      if (statusSection?.classList.contains('active')) await this.#refreshOrderStatus();
     }, 15000);
   }
 
-  // Private method — hanya bisa dipanggil dari dalam kelas
-  #renderMenus() {
-    const items = MenuStore.getAll();
-    this.#grids.makanan.render(items.filter(i => i.category === 'makanan'));
-    this.#grids.minuman.render(items.filter(i => i.category === 'minuman'));
-    this.#grids.pencuciMulut.render(items.filter(i => i.category === 'pencuci-mulut'));
+  async #renderMenus() {
+    try {
+      const items = await MenuStore.getAll();
+      this.#grids.makanan.render(items.filter(i => i.kategori === 'makanan'));
+      this.#grids.minuman.render(items.filter(i => i.kategori === 'minuman'));
+      this.#grids.pencuciMulut.render(items.filter(i => i.kategori === 'pencuci-mulut'));
+    } catch (err) {
+      toast.error('Gagal memuat menu: ' + err.message);
+    }
   }
 
-  #handleCardClick(item) {
-    this.#itemModal.render(item);
-  }
-
-  #handleAddToCart(item, qty) {
+  #handleCardClick(item)       { this.#itemModal.render(item); }
+  #handleAddToCart(item, qty)  {
     this.#cart.add(item, qty);
     this.#cartSidebar.render();
-    toast.success(`${item.name} ditambahkan ke keranjang`);
+    toast.success(`${item.nama} ditambahkan ke keranjang`);
   }
 
-  #refreshOrderStatus() {
-    const orders = Orders.getByMeja(this.#session.meja);
-    this.#orderStatus.render(orders);
+  async #refreshOrderStatus() {
+    try {
+      const orders = await Orders.getByMeja(this.#session.meja);
+      this.#orderStatus.render(orders);
+    } catch {}
   }
 
-  // Public methods — dipanggil dari HTML via onclick
   filterCategory(cat) {
     document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
     event.target.classList.add('active');
-
     document.querySelectorAll('.menu-section').forEach(sec => {
-      if (cat === 'semua') {
-        sec.classList.remove('hidden');
-      } else {
-        sec.classList.toggle('hidden', sec.dataset.category !== cat);
-      }
+      if (cat === 'semua') sec.classList.remove('hidden');
+      else sec.classList.toggle('hidden', sec.dataset.category !== cat);
     });
   }
 
   showSection(name) {
     document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
-    event.target.classList.add('active');
+    if (event?.target?.classList.contains('nav-link')) event.target.classList.add('active');
 
     const menuSec   = document.getElementById('sectionMenu');
     const statusSec = document.getElementById('sectionStatus');
@@ -294,62 +266,55 @@ class MenuPage {
     }
   }
 
-  toggleCart()      { this.#cartSidebar.toggle(); }
-  openModal(item)   { this.#itemModal.render(item); }
-  closeModal()      { this.#itemModal.close(); }
-  changeModalQty(d) { this.#itemModal.changeQty(d); }
-  addFromModal()    { this.#itemModal.confirmAdd(); }
+  async checkout() {
+    if (this.#cart.isEmpty()) { toast.error('Keranjang masih kosong'); return; }
 
-  checkout() {
-    if (this.#cart.isEmpty()) {
-      toast.error('Keranjang masih kosong');
-      return;
+    const catatan = document.getElementById('orderNote').value.trim();
+
+    // Format items sesuai yang diharapkan API
+    const items = this.#cart.getItems().map(c => ({ id: c.id, qty: c.qty }));
+
+    try {
+      await Orders.add({
+        meja: this.#session?.meja,
+        nama_pelanggan: this.#session?.nama || 'Tamu',
+        catatan,
+        items,
+      });
+
+      this.#cart.clear();
+      document.getElementById('orderNote').value = '';
+      this.#cartSidebar.render();
+      this.#cartSidebar.close();
+
+      // Pindah ke tab status
+      document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+      document.querySelectorAll('.nav-link')[1]?.classList.add('active');
+      document.getElementById('sectionMenu').classList.remove('active');
+      document.getElementById('sectionStatus').classList.add('active');
+      await this.#refreshOrderStatus();
+
+      toast.success('Pesanan berhasil dikirim!');
+    } catch (err) {
+      toast.error('Gagal mengirim pesanan: ' + err.message);
     }
-
-    const note  = document.getElementById('orderNote').value.trim();
-    const order = {
-      id:           Formatter.generateId(),
-      meja:         this.#session.meja,
-      customerName: this.#session.name,
-      items:        this.#cart.getItems().map(c => ({
-        id: c.id, name: c.name, price: c.price, qty: c.qty
-      })),
-      total:     this.#cart.getTotalPrice(),
-      note,
-      status:    'menunggu',
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    };
-
-    Orders.add(order);
-    this.#cart.clear();
-    document.getElementById('orderNote').value = '';
-    this.#cartSidebar.render();
-    this.#cartSidebar.close();
-
-    // Pindah ke tab status
-    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
-    document.querySelectorAll('.nav-link')[1]?.classList.add('active');
-    document.getElementById('sectionMenu').classList.remove('active');
-    document.getElementById('sectionStatus').classList.add('active');
-    this.#refreshOrderStatus();
-
-    toast.success('Pesanan berhasil dikirim!');
   }
+
+  toggleCart()       { this.#cartSidebar.toggle(); }
+  closeModal()       { this.#itemModal.close(); }
+  changeModalQty(d)  { this.#itemModal.changeQty(d); }
+  addFromModal()     { this.#itemModal.confirmAdd(); }
 }
 
-// ============================================================
-// BOOTSTRAP
-// ============================================================
+// Bootstrap
 const menuPage = new MenuPage();
-
 document.addEventListener('DOMContentLoaded', () => menuPage.init());
 
-// Expose public methods ke global scope untuk HTML onclick
+// Expose ke HTML onclick
 function filterCategory(cat) { menuPage.filterCategory(cat); }
-function showSection(name)    { menuPage.showSection(name); }
-function toggleCart()         { menuPage.toggleCart(); }
-function closeModal()         { menuPage.closeModal(); }
-function changeModalQty(d)    { menuPage.changeModalQty(d); }
-function addFromModal()       { menuPage.addFromModal(); }
-function checkout()           { menuPage.checkout(); }
+function showSection(name)   { menuPage.showSection(name); }
+function toggleCart()        { menuPage.toggleCart(); }
+function closeModal()        { menuPage.closeModal(); }
+function changeModalQty(d)   { menuPage.changeModalQty(d); }
+function addFromModal()      { menuPage.addFromModal(); }
+function checkout()          { menuPage.checkout(); }
